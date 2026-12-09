@@ -26,6 +26,7 @@
     if (!/\.xlsx$/i.test(file.name)) { showError('Нужен файл в формате .xlsx (Excel). Если у вас .xls — пересохраните как .xlsx.'); return; }
     el.title.textContent = 'Читаю «' + file.name + '»…';
     try {
+      if (typeof ExcelJS === 'undefined') throw new Error('Не загрузилась библиотека ExcelJS. Проверьте, что в репозитории есть папка vendor с файлом exceljs.min.js, или подключение к интернету.');
       const wb = new ExcelJS.Workbook();
       await wb.xlsx.load(await file.arrayBuffer());
       const theme = wb._themes && wb._themes.theme1;

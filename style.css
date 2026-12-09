@@ -67,3 +67,5 @@ table.grid { border-collapse: collapse; width: 100%; min-width: 760px; table-lay
 .grid .r { font-weight: 700; display: block; margin-top: 2px; }
 footer { margin-top: 24px; color: var(--muted); font-size: 13px; text-align: center; }
 @media (max-width: 520px) { h1 { font-size: 24px; } .card { padding: 16px; } }
+
+[hidden] { display: none !important; }
