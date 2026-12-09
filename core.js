@@ -336,6 +336,16 @@
     return 'Смена не указана';
   }
 
+  // Цвет заливки → место проведения: без цвета — корпус А, серый — корпус Б, зелёный — онлайн
+  function campusOf(fill) {
+    if (!fill) return 'A';
+    const r = parseInt(fill.slice(0, 2), 16), g = parseInt(fill.slice(2, 4), 16), b = parseInt(fill.slice(4, 6), 16);
+    if (Math.max(r, g, b) - Math.min(r, g, b) < 24) return 'B';           // серый
+    if (g > r + 20 && g > b + 20) return 'online';                          // зелёный
+    return 'other';
+  }
+  const CAMPUS_NAMES = { A: 'Корпус А', B: 'Корпус Б', online: 'Онлайн', other: 'Другая отметка' };
+
   const BAD_NAME = /^(Консультация|Экзамен|Зачет|Зачёт|Практика|Кураторский|Кураторлық)|\s(ПМ|РО|ОН|ПП|КГ|ГР)$/i;
 
   // Превращает сырую запись расписания в удобные поля. q — запрос преподавателя (или null).
@@ -369,7 +379,7 @@
     subject = subject.replace(/[\s,;:\-–]+$/, '');
     return {
       dow: l.dow, from: l.from, to: l.to, groups: l.groups, shift: l.shift, shiftNo: shiftNo(l.shift),
-      subject: subject || first, room, teacher, raw: l.texts.join(' · '), fill: l.fill,
+      subject: subject || first, room, teacher, raw: l.texts.join(' · '), fill: l.fill, campus: campusOf(l.fill),
     };
   }
 
@@ -385,6 +395,19 @@
     });
     out.sort((a, b) => a.dow - b.dow || a.shiftNo - b.shiftNo || a.from - b.from || a.groups[0].localeCompare(b.groups[0], 'ru'));
     return out;
+  }
+
+  /** Все пары файла в выбранном месте проведения (A / B / online), без разницы группа и преподаватель. */
+  function campusLessons(analysis, campus) {
+    const out = [];
+    analysis.lessons.forEach((l) => { if (campusOf(l.fill) === campus) out.push(describe(l, null)); });
+    out.sort((a, b) => a.dow - b.dow || a.shiftNo - b.shiftNo || a.from - b.from || a.groups[0].localeCompare(b.groups[0], 'ru'));
+    return out;
+  }
+  function campusCounts(analysis) {
+    const n = { A: 0, B: 0, online: 0 };
+    analysis.lessons.forEach((l) => { const k = campusOf(l.fill); if (n[k] !== undefined) n[k]++; });
+    return n;
   }
 
   // Запрос со цифрой («ПО 41к», «ВТ 32») — это группа, без цифр — фамилия преподавателя
@@ -438,5 +461,5 @@
       .sort((a, b) => a.d - b.d).slice(0, 5).map((x) => x.t.name);
   }
 
-  return { queryKind, findGroups, groupSchedule, describe, shiftNo, shiftTitle, analyzeSheet, selectLessons, suggest, compileQuery, parseRoom, parseTheme, norm1, DOW_NAMES };
+  return { campusOf, campusLessons, campusCounts, CAMPUS_NAMES, queryKind, findGroups, groupSchedule, describe, shiftNo, shiftTitle, analyzeSheet, selectLessons, suggest, compileQuery, parseRoom, parseTheme, norm1, DOW_NAMES };
 });

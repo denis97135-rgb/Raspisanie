@@ -31,12 +31,24 @@
 
     <section class="card" id="step2" aria-labelledby="s2" hidden>
       <h2 id="s2"><span class="n">2</span>Что показать?</h2>
-      <div class="row">
+      <div class="seg tabs" role="radiogroup" aria-label="Режим">
+        <label><input type="radio" name="view" value="query" checked><span>Преподаватель / группа</span></label>
+        <label><input type="radio" name="view" value="campus"><span>По корпусам</span></label>
+      </div>
+      <div class="row" id="queryRow">
         <input type="text" id="who" list="teachers" placeholder="Фамилия преподавателя или группа" autocomplete="off" spellcheck="false">
         <datalist id="teachers"></datalist>
         <button type="button" class="ghost" id="clear" hidden>Сбросить</button>
       </div>
-      <p class="hint"><b>Фамилия</b> (можно с инициалами: «Касимжанов АК») — расписание преподавателя: группа, предмет, кабинет.<br>
+      <div id="campusRow" hidden>
+        <div class="seg" role="radiogroup" aria-label="Место проведения">
+          <label><input type="radio" name="campus" value="A" checked><span>Корпус А <small id="cntA"></small></span></label>
+          <label><input type="radio" name="campus" value="B"><span>Корпус Б <small id="cntB"></small></span></label>
+          <label><input type="radio" name="campus" value="online"><span>Онлайн <small id="cntOnline"></small></span></label>
+        </div>
+        <p class="hint">Все пары недели в выбранном месте — для всех групп и преподавателей. Определяется по цвету в расписании: без цвета — корпус А, серый — корпус Б, зелёный — онлайн.</p>
+      </div>
+      <p class="hint" id="queryHint"><b>Фамилия</b> (можно с инициалами: «Касимжанов АК») — расписание преподавателя: группа, предмет, кабинет.<br>
         <b>Группа</b> (например «ПО 41к») — расписание группы для студентов: предметы, кабинеты и преподаватели. Несколько — через запятую.</p>
     </section>
 

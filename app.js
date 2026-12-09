@@ -5,7 +5,10 @@
   const el = { drop: $('drop'), file: $('file'), title: $('dropTitle'), sub: $('dropSub'), err: $('fileErr'),
     sheetRow: $('sheetRow'), sheet: $('sheet'), step2: $('step2'), step3: $('step3'), who: $('who'),
     list: $('teachers'), clear: $('clear'), summary: $('summary'), suggest: $('suggest'),
-    preview: $('preview'), dl: $('download'), dlHint: $('dlHint') };
+    preview: $('preview'), dl: $('download'), dlHint: $('dlHint'),
+    queryRow: $('queryRow'), queryHint: $('queryHint'), campusRow: $('campusRow') };
+  const view = () => document.querySelector('input[name=view]:checked').value;
+  const campus = () => document.querySelector('input[name=campus]:checked').value;
 
   const KEY = 'raspisanie.who';
   const store = {
@@ -44,6 +47,7 @@
       el.sheetRow.hidden = analyses.length < 2;
       el.step2.hidden = false;
       pickSheet(0);
+      showCountsOnly();
       if (!el.who.value) el.who.value = store.get();
       el.who.focus({ preventScroll: true });
       refresh();
@@ -57,6 +61,11 @@
     }
   }
 
+  function showCountsOnly() {
+    const n = ScheduleCore.campusCounts(current);
+    $('cntA').textContent = n.A; $('cntB').textContent = n.B; $('cntOnline').textContent = n.online;
+  }
+
   function pickSheet(i) {
     current = analyses[i];
     el.list.innerHTML = '';
@@ -67,11 +76,15 @@
   function refresh() {
     if (!current) return;
     const q = el.who.value.trim();
+    const isCampus = view() === 'campus';
+    el.queryRow.hidden = el.queryHint.hidden = isCampus;
+    el.campusRow.hidden = !isCampus;
     el.clear.hidden = !q;
     el.suggest.hidden = true;
     el.preview.innerHTML = '';
     result = null;
     el.dl.disabled = true;
+    if (isCampus) return showCampus();
     if (!q) { el.step3.hidden = true; return; }
     el.step3.hidden = false;
 
@@ -100,6 +113,20 @@
       el.preview.appendChild(renderDays(current, lessons, 'teacher'));
     }
     el.dl.disabled = false;
+  }
+
+  function showCampus() {
+    const n = ScheduleCore.campusCounts(current);
+    $('cntA').textContent = n.A; $('cntB').textContent = n.B; $('cntOnline').textContent = n.online;
+    const c = campus();
+    const lessons = ScheduleCore.campusLessons(current, c);
+    el.step3.hidden = false;
+    result = { kind: 'campus', campus: c, lessons };
+    el.summary.className = lessons.length ? 'msg ok' : 'msg err';
+    el.summary.textContent = ScheduleCore.CAMPUS_NAMES[c] + ': ' + (lessons.length ? 'пар в неделю — ' + lessons.length : 'пар не найдено');
+    el.dlHint.textContent = 'Таблица с фильтрами: день, смена, пара, группа, предмет, кабинет, преподаватель.';
+    el.preview.appendChild(renderDays(current, lessons, 'campus'));
+    el.dl.disabled = !lessons.length;
   }
 
   function notFound(q, msg, hints) {
@@ -144,17 +171,18 @@
     no.textContent = l.from === l.to ? l.from : l.from + '–' + l.to;
     const body = document.createElement('div'); body.className = 'body';
     const add = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; e.textContent = text; body.appendChild(e); };
-    if (kind === 'teacher') {
+    if (kind === 'teacher' || kind === 'campus') {
       add('b', '', l.groups.join(' + '));
       add('span', '', l.subject);
     } else {
       add('b', '', l.subject);
     }
     if (l.room) add('span', 'r', ' · каб. ' + l.room);
-    if (kind === 'group') {
+    if (kind === 'group' || kind === 'campus') {
       const t = l.teacher || (/^ПП/i.test(l.subject) ? 'практика' : '');
       if (t) add('div', 'tch', t);
     }
+    if (kind !== 'campus' && l.campus && l.campus !== 'A') add('span', 'badge', ScheduleCore.CAMPUS_NAMES[l.campus]);
     row.append(no, body);
     if (l.fill) { row.classList.add('tint'); row.style.setProperty('--fill', '#' + l.fill); }
     return row;
@@ -164,7 +192,11 @@
     if (!result) return;
     const q = el.who.value.trim();
     let wb, name;
-    if (result.kind === 'group') {
+    if (result.kind === 'campus') {
+      const cn = ScheduleCore.CAMPUS_NAMES[result.campus];
+      wb = ScheduleExport.buildCampusWorkbook(ExcelJS, current, result.lessons, cn);
+      name = cn + ' ' + current.sheetName;
+    } else if (result.kind === 'group') {
       wb = ScheduleExport.buildGroupsWorkbook(ExcelJS, current, result.groups);
       const who = result.groups.length === 1 ? result.groups[0].group : 'группы';
       name = 'Расписание ' + who + ' ' + current.sheetName;
@@ -178,7 +210,7 @@
     a.href = url; a.download = (ScheduleExport.safeFileName(name) || 'Расписание') + '.xlsx';
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
-    store.set(q);
+    if (result.kind !== 'campus') store.set(q);
   }
 
   // --- события ---
@@ -193,6 +225,7 @@
 
   el.sheet.addEventListener('change', () => { pickSheet(+el.sheet.value); refresh(); });
   el.who.addEventListener('input', refresh);
+  document.querySelectorAll('input[name=view],input[name=campus]').forEach((r) => r.addEventListener('change', refresh));
   el.clear.addEventListener('click', () => { el.who.value = ''; store.set(''); refresh(); el.who.focus(); });
   el.dl.addEventListener('click', download);
 })();

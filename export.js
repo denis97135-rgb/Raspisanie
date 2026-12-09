@@ -156,7 +156,7 @@
     landscape(ws);
 
     const ls = wb.addWorksheet('Список', { views: [{ state: 'frozen', ySplit: 1 }] });
-    const cols = [['День', 14], ['Дата', 8], ['Пара', 7], ['Смена', 11], ['Группа', 18], ['Предмет', 60], ['Кабинет', 11], ['Преподаватель', 22], ['Как в расписании', 70]];
+    const cols = [['День', 14], ['Дата', 8], ['Пара', 7], ['Смена', 11], ['Группа', 18], ['Предмет', 60], ['Кабинет', 11], ['Преподаватель', 22], ['Место', 12], ['Как в расписании', 70]];
     ls.columns = cols.map(([header, width]) => ({ header, width }));
     ls.getRow(1).height = 22;
     ls.getRow(1).eachCell((cell) => {
@@ -167,13 +167,13 @@
     });
     lessons.forEach((l) => {
       const d = analysis.days.find((x) => x.dow === l.dow) || {};
-      const row = ls.addRow([d.name || '', d.date || '', slotLabel(l), l.shiftNo ? l.shiftNo + ' (' + l.shift + ')' : '', l.groups.join(' + '), l.subject, l.room || '', l.teacher || '', l.raw]);
+      const row = ls.addRow([d.name || '', d.date || '', slotLabel(l), l.shiftNo ? l.shiftNo + ' (' + l.shift + ')' : '', l.groups.join(' + '), l.subject, l.room || '', l.teacher || '', ({ A: 'Корпус А', B: 'Корпус Б', online: 'Онлайн' })[l.campus] || '', l.raw]);
       row.eachCell((cell, c) => {
         cell.border = BORDERS;
-        cell.alignment = { vertical: 'top', wrapText: true, horizontal: [2, 3, 4, 7].includes(c) ? 'center' : 'left' };
+        cell.alignment = { vertical: 'top', wrapText: true, horizontal: [2, 3, 4, 7, 9].includes(c) ? 'center' : 'left' };
         if (l.fill) cell.fill = solid(l.fill);
         if (c === 5 || c === 7) cell.font = { bold: true };
-        if (c === 9) cell.font = { color: GREY, size: 9 };
+        if (c === 10) cell.font = { color: GREY, size: 9 };
       });
       row.height = Math.max(18, estimateLines(l.subject, 60) * 15 + 3, estimateLines(l.raw, 70) * 12 + 3);
     });
@@ -198,10 +198,41 @@
     return wb;
   }
 
+  /** Все пары выбранного места проведения: плоская таблица с фильтрами. */
+  function buildCampusWorkbook(ExcelJS, analysis, lessons, campusName) {
+    const wb = newWorkbook(ExcelJS);
+    const ws = wb.addWorksheet(campusName.replace(/[\\/*?:[\]]/g, ''), { views: [{ state: 'frozen', ySplit: 4 }] });
+    title(ws, campusName, 'Неделя ' + analysis.sheetName + ' · пар: ' + lessons.length);
+    const cols = [['День', 14], ['Дата', 8], ['Смена', 11], ['Пара', 7], ['Группа', 26], ['Предмет', 60], ['Кабинет', 11], ['Преподаватель', 22]];
+    cols.forEach(([h, w], i) => {
+      ws.getColumn(i + 1).width = w;
+      const c = ws.getCell(4, i + 1);
+      c.value = h; c.fill = HEAD_FILL; c.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+      c.alignment = { horizontal: 'center', vertical: 'middle' }; c.border = BORDERS;
+    });
+    ws.getRow(4).height = 22;
+    lessons.forEach((l, i) => {
+      const d = analysis.days.find((x) => x.dow === l.dow) || {};
+      const vals = [d.name || '', d.date || '', l.shiftNo ? l.shiftNo + ' (' + l.shift + ')' : '', slotLabel(l), l.groups.join(' + '), l.subject, l.room || '', l.teacher || (/^ПП/i.test(l.subject) ? 'практика' : '')];
+      const r = 5 + i;
+      vals.forEach((v, k) => {
+        const c = ws.getCell(r, k + 1);
+        c.value = v; c.border = BORDERS;
+        c.alignment = { vertical: 'top', wrapText: true, horizontal: [1, 4, 5, 6, 8].includes(k + 1) && k + 1 !== 4 ? 'left' : 'center' };
+        if (l.fill) c.fill = solid(l.fill);
+        if (k === 4 || k === 6) c.font = { bold: true };
+      });
+      ws.getRow(r).height = Math.max(18, estimateLines(l.subject, 60) * 15 + 3, estimateLines(vals[4], 26) * 15 + 3);
+    });
+    if (lessons.length) ws.autoFilter = { from: { row: 4, column: 1 }, to: { row: 4 + lessons.length, column: cols.length } };
+    landscape(ws);
+    return wb;
+  }
+
   // Имя файла: только буквы, цифры, пробел и . _ -
   function safeFileName(s) {
     return String(s).replace(/[^\p{L}\p{N} ._-]+/gu, '').replace(/\s+/g, ' ').trim();
   }
 
-  return { buildTeacherWorkbook, buildGroupsWorkbook, safeFileName };
+  return { buildCampusWorkbook, buildTeacherWorkbook, buildGroupsWorkbook, safeFileName };
 });
