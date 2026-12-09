@@ -261,7 +261,7 @@
     // 3. одна и та же пара у нескольких групп (потоки) — склеиваем
     const merged = new Map();
     rawLessons.forEach((l) => {
-      const key = [l.dow, l.from, l.to, l.sig].join('#');
+      const key = [l.dow, l.from, l.to, l.shift, l.sig].join('#');
       const ex = merged.get(key);
       if (ex) { if (!ex.groups.includes(l.group)) ex.groups.push(l.group); }
       else merged.set(key, { dow: l.dow, from: l.from, to: l.to, groups: [l.group], shift: l.shift, items: l.items });
