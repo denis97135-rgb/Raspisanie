@@ -5,7 +5,8 @@
   const el = { drop: $('drop'), file: $('file'), title: $('dropTitle'), sub: $('dropSub'), err: $('fileErr'),
     sheetRow: $('sheetRow'), sheet: $('sheet'), step2: $('step2'), step3: $('step3'), who: $('who'),
     list: $('teachers'), clear: $('clear'), summary: $('summary'), suggest: $('suggest'),
-    preview: $('preview'), dl: $('download') };
+    preview: $('preview'), dl: $('download'), allWrap: $('allWrap'), all: $('allGroups') };
+  const mode = () => document.querySelector('input[name=mode]:checked').value;
 
   const KEY = 'raspisanie.who';
   const store = {
@@ -15,7 +16,8 @@
 
   let analyses = [];   // [{ws-name, analysis}]
   let current = null;  // выбранный анализ
-  let found = [];      // пары преподавателя
+  let found = [];
+  let groupRows = [];      // пары преподавателя
   let fileLabel = '';
 
   function showError(msg) { el.err.textContent = msg; el.err.hidden = !msg; }
@@ -91,7 +93,43 @@
     found.forEach((l) => l.groups.forEach((g) => groups.add(g)));
     el.summary.className = 'msg ok';
     el.summary.textContent = 'Найдено пар: ' + found.length + ' · групп: ' + groups.size;
-    el.preview.appendChild(renderGrid(current, found));
+    el.allWrap.hidden = mode() !== 'groups';
+    if (mode() === 'groups') {
+      groupRows = ScheduleCore.groupLessons(current, q, !el.all.checked);
+      el.preview.appendChild(renderGroups(current, groupRows));
+    } else {
+      groupRows = [];
+      el.preview.appendChild(renderGrid(current, found));
+    }
+  }
+
+  const SHORT = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+  function renderGroups(a, rows) {
+    const t = document.createElement('table');
+    t.className = 'grid by-group';
+    const hr = t.createTHead().insertRow();
+    ['День', 'Смена', 'Пара', 'Предмет', 'Каб.', 'Преподаватель'].forEach((h) => { hr.appendChild(document.createElement('th')).textContent = h; });
+    const body = t.createTBody();
+    let cur = null;
+    rows.forEach((l) => {
+      if (l.group !== cur) {
+        cur = l.group;
+        const c = body.insertRow().insertCell();
+        c.colSpan = 6; c.className = 'band'; c.textContent = 'Группа ' + cur;
+      }
+      const tr = body.insertRow();
+      if (l.mine) tr.className = 'mine';
+      const d = a.days.find((x) => x.dow === l.dow) || {};
+      const slot = l.from === l.to ? l.from : l.from + '–' + l.to;
+      const cells = [SHORT[l.dow] + (d.date ? ' ' + d.date : ''), l.shiftNo ? l.shiftNo + ' (' + l.shift + ')' : '', slot, (l.mine ? '● ' : '') + l.subject, l.room, l.teacher || (/^ПП/i.test(l.subject) ? 'практика' : '—')];
+      cells.forEach((v, i) => {
+        const td = tr.insertCell();
+        td.textContent = v;
+        if (i !== 3 && i !== 5) td.className = 'c';
+        if (l.fill) { td.style.background = '#' + l.fill; td.classList.add('tint'); }
+      });
+    });
+    return t;
   }
 
   // --- предпросмотр: та же сетка, что в Excel ---
@@ -143,7 +181,7 @@
   async function download() {
     if (!found.length) return;
     const q = el.who.value.trim();
-    const wb = ScheduleExport.buildWorkbook(ExcelJS, current, found, q);
+    const wb = ScheduleExport.buildWorkbook(ExcelJS, current, found, q, { mode: mode(), groupRows });
     const buf = await wb.xlsx.writeBuffer();
     const who = ScheduleExport.safeFileName(q.split(/[;,]/)[0]) || 'мои пары';
     const name = ScheduleExport.safeFileName('Расписание ' + who + ' ' + current.sheetName) + '.xlsx';
@@ -167,6 +205,8 @@
 
   el.sheet.addEventListener('change', () => { pickSheet(+el.sheet.value); refresh(); });
   el.who.addEventListener('input', refresh);
+  document.querySelectorAll('input[name=mode]').forEach((r) => r.addEventListener('change', refresh));
+  el.all.addEventListener('change', refresh);
   el.clear.addEventListener('click', () => { el.who.value = ''; store.set(''); refresh(); el.who.focus(); });
   el.dl.addEventListener('click', download);
 })();

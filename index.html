@@ -41,12 +41,20 @@
 
     <section class="card" id="step3" aria-labelledby="s3" hidden>
       <h2 id="s3"><span class="n">3</span>Результат</h2>
+      <div class="row modes" id="modes">
+        <span class="lbl">Сортировка</span>
+        <div class="seg" role="radiogroup" aria-label="Сортировка">
+          <label><input type="radio" name="mode" value="days" checked><span>По дням</span></label>
+          <label><input type="radio" name="mode" value="groups"><span>По группам</span></label>
+        </div>
+        <label class="chk" id="allWrap" hidden><input type="checkbox" id="allGroups" checked> Показать все пары моих групп (с преподавателями)</label>
+      </div>
       <p class="msg" id="summary" aria-live="polite"></p>
       <div id="suggest" class="hint" hidden></div>
       <div class="scroll"><div id="preview"></div></div>
       <div class="actions">
         <button type="button" class="primary" id="download" disabled>Скачать Excel</button>
-        <span class="hint">Внутри два листа: «Расписание» — сетка недели, «Список» — таблица с фильтрами.</span>
+        <span class="hint">Внутри два листа: «Расписание» (или «По группам») — основная таблица, «Список» — таблица с фильтрами.</span>
       </div>
     </section>
 

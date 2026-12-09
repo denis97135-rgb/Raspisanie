@@ -38,6 +38,7 @@
     }
     return out;
   }
+  const NAME_RE = /[А-ЯЁӘҒҚҢӨҰҮҺІ][а-яёәғқңөұүһі]+(?:-[А-ЯЁӘҒҚҢӨҰҮҺІ][а-яёәғқңөұүһі]+)?\s+[А-ЯЁӘҒҚҢӨҰҮҺІ]\.?\s?[А-ЯЁӘҒҚҢӨҰҮҺІ]\.?(?![а-яёәғқңөұүһі])/g;
   const clean = (s) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
   const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -282,7 +283,6 @@
     const days = [...dayMap.values()].sort((a, b) => a.dow - b.dow);
 
     // 5. список преподавателей «Фамилия ИО» для подсказок
-    const NAME_RE = /[А-ЯЁӘҒҚҢӨҰҮҺІ][а-яёәғқңөұүһі]+(?:-[А-ЯЁӘҒҚҢӨҰҮҺІ][а-яёәғқңөұүһі]+)?\s+[А-ЯЁӘҒҚҢӨҰҮҺІ]\.?\s?[А-ЯЁӘҒҚҢӨҰҮҺІ]\.?(?![а-яёәғқңөұүһі])/g;
     const cnt = new Map();
     lessons.forEach((l) => {
       const seen = new Set();
@@ -333,7 +333,44 @@
     return 'Смена не указана';
   }
 
-  /** Возвращает пары преподавателя в удобном для вывода виде. */
+  const BAD_NAME = /^(Консультация|Экзамен|Зачет|Зачёт|Практика|Кураторский|Кураторлық)|\s(ПМ|РО|ОН|ПП|КГ|ГР)$/i;
+
+  // Превращает сырую запись расписания в удобные поля. q — запрос преподавателя (или null).
+  function describe(l, q) {
+    const first = l.texts[0];
+    let teacher = '';
+    const ri = parseRoom(first);
+    let subject = ri ? ri.rest : first;
+    let room = ri ? ri.room : '';
+    if (!room && l.texts[1]) {
+      const r2 = parseRoom(l.texts[1]);
+      if (r2) room = r2.room;
+    }
+    const names = [];
+    (l.full.match(NAME_RE) || []).forEach((x) => { x = clean(x); if (!BAD_NAME.test(x) && !names.includes(x)) names.push(x); });
+    teacher = names.join(', ');
+    // имя преподавателя, вписанное прямо в ячейку предмета, из названия убираем
+    let cutText = '';
+    const cutRe = [];
+    if (q) cutRe.push(q.cut);
+    names.forEach((n) => cutRe.push(new RegExp('(^|[^a-zа-я0-9])(' + esc(norm1(n).trim().split(/\s+/)[0]) + '(?: *[a-zа-я]{1,2}(?![a-zа-я]))?)')));
+    cutRe.forEach((re) => {
+      const m = re.exec(norm1(subject));
+      if (m) {
+        const st = m.index + m[1].length;
+        if (!cutText) cutText = clean(subject.slice(st, st + m[2].length));
+        subject = (subject.slice(0, st) + subject.slice(st + m[2].length)).replace(/\s+/g, ' ').trim();
+      }
+    });
+    if (!teacher) teacher = cutText;
+    subject = subject.replace(/[\s,;:\-–]+$/, '');
+    return {
+      dow: l.dow, from: l.from, to: l.to, groups: l.groups, shift: l.shift, shiftNo: shiftNo(l.shift),
+      subject: subject || first, room, teacher, raw: l.texts.join(' · '), fill: l.fill,
+    };
+  }
+
+  /** Пары преподавателя. */
   function selectLessons(analysis, input) {
     const qs = compileQuery(input);
     if (!qs.length) return [];
@@ -341,34 +378,31 @@
     analysis.lessons.forEach((l) => {
       const n = norm1(l.full);
       const q = qs.find((x) => x.test.test(n));
-      if (!q) return;
-
-      // предмет — первая ячейка, остальные — преподаватель/комментарии
-      const first = l.texts[0];
-      let teacher = l.texts.slice(1).join(', ');
-      let roomInfo = parseRoom(first);
-      let subject = roomInfo ? roomInfo.rest : first;
-      let room = roomInfo ? roomInfo.room : '';
-      if (!room && l.texts[1]) {
-        const r2 = parseRoom(l.texts[1]);
-        if (r2) { room = r2.room; teacher = r2.rest; }
-      }
-      // имя преподавателя, вписанное прямо в ячейку, из названия убираем
-      const nf = norm1(subject);
-      const m = q.cut.exec(nf);
-      if (m) {
-        const st = m.index + m[1].length;
-        subject = (subject.slice(0, st) + subject.slice(st + m[2].length)).replace(/\s+/g, ' ').trim();
-      }
-      subject = subject.replace(/[\s,;:\-–]+$/, '');
-      out.push({
-        dow: l.dow, from: l.from, to: l.to,
-        groups: l.groups, shift: l.shift, shiftNo: shiftNo(l.shift),
-        subject: subject || first, room, teacher,
-        raw: l.texts.join(' · '), fill: l.fill,
-      });
+      if (q) out.push(Object.assign(describe(l, q), { mine: true }));
     });
     out.sort((a, b) => a.dow - b.dow || a.shiftNo - b.shiftNo || a.from - b.from || a.groups[0].localeCompare(b.groups[0], 'ru'));
+    return out;
+  }
+
+  /**
+   * Все пары групп преподавателя (в том числе чужие и практику без преподавателя),
+   * по одной записи на группу, отсортировано по группам. mine = пара самого преподавателя.
+   */
+  function groupLessons(analysis, input, onlyMine) {
+    const qs = compileQuery(input);
+    if (!qs.length) return [];
+    const isMine = (l) => { const n = norm1(l.full); return qs.some((x) => x.test.test(n)); };
+    const myGroups = new Set();
+    analysis.lessons.forEach((l) => { if (isMine(l)) l.groups.forEach((g) => myGroups.add(g)); });
+    const out = [];
+    analysis.lessons.forEach((l) => {
+      const mine = isMine(l);
+      if (onlyMine && !mine) return;
+      const q = qs.find((x) => x.test.test(norm1(l.full))) || null;
+      const d = describe(l, q);
+      l.groups.filter((g) => myGroups.has(g)).forEach((g) => out.push(Object.assign({}, d, { group: g, groups: [g], mine })));
+    });
+    out.sort((a, b) => a.group.localeCompare(b.group, 'ru') || a.dow - b.dow || a.shiftNo - b.shiftNo || a.from - b.from);
     return out;
   }
 
@@ -389,5 +423,5 @@
       .sort((a, b) => a.d - b.d).slice(0, 5).map((x) => x.t.name);
   }
 
-  return { shiftNo, shiftTitle, analyzeSheet, selectLessons, suggest, compileQuery, parseRoom, parseTheme, norm1, DOW_NAMES };
+  return { groupLessons, describe, shiftNo, shiftTitle, analyzeSheet, selectLessons, suggest, compileQuery, parseRoom, parseTheme, norm1, DOW_NAMES };
 });

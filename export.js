@@ -28,14 +28,18 @@
    * ExcelJS — конструктор библиотеки, analysis — результат analyzeSheet, lessons — результат selectLessons.
    * Возвращает Workbook.
    */
-  function buildWorkbook(ExcelJS, analysis, lessons, teacherLabel) {
+  function buildWorkbook(ExcelJS, analysis, lessons, teacherLabel, opts) {
+    opts = opts || {};
     const wb = new ExcelJS.Workbook();
     wb.creator = 'Расписание преподавателя';
     wb.created = new Date();
 
     // ---------- Лист 1: сетка ----------
-    const ws = wb.addWorksheet('Расписание', { views: [{ state: 'frozen', xSplit: 1, ySplit: 4 }] });
+    const byGroups = opts.mode === 'groups';
+    const ws = wb.addWorksheet(byGroups ? 'По группам' : 'Расписание', { views: [{ state: 'frozen', xSplit: 1, ySplit: 4 }] });
     const days = analysis.days;
+    if (byGroups) buildGroupSheet(ws, analysis, opts.groupRows || [], teacherLabel);
+    else {
     const DAY_W = 34;
 
     ws.getColumn(1).width = 10;
@@ -124,12 +128,13 @@
     }
     }
 
+    }
     ws.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 };
 
     // ---------- Лист 2: список ----------
     const ls = wb.addWorksheet('Список', { views: [{ state: 'frozen', ySplit: 1 }] });
     const cols = [
-      ['День', 14], ['Дата', 8], ['Пара', 7], ['Смена', 9], ['Группа', 18], ['Предмет', 60], ['Кабинет', 11], ['Как в расписании', 70],
+      ['День', 14], ['Дата', 8], ['Пара', 7], ['Смена', 9], ['Группа', 18], ['Предмет', 60], ['Кабинет', 11], ['Преподаватель', 22], ['Как в расписании', 70],
     ];
     ls.columns = cols.map(([header, width]) => ({ header, width }));
     const head = ls.getRow(1);
@@ -142,14 +147,14 @@
     });
     lessons.forEach((l) => {
       const d = days.find((x) => x.dow === l.dow) || {};
-      const row = ls.addRow([d.name || '', d.date || '', slotLabel(l), l.shiftNo ? l.shiftNo + ' (' + l.shift + ')' : '', l.groups.join(' + '), l.subject, l.room || '', l.raw]);
+      const row = ls.addRow([d.name || '', d.date || '', slotLabel(l), l.shiftNo ? l.shiftNo + ' (' + l.shift + ')' : '', l.groups.join(' + '), l.subject, l.room || '', l.teacher || '', l.raw]);
       row.alignment = { vertical: 'top', wrapText: true };
       row.eachCell((cell, c) => {
         cell.border = BORDERS;
         if (l.fill) cell.fill = solid(l.fill);
         if (c === 3 || c === 4 || c === 7 || c === 2) cell.alignment = { vertical: 'top', horizontal: 'center', wrapText: true };
         if (c === 5 || c === 7) cell.font = { bold: true };
-        if (c === 8) cell.font = { color: { argb: 'FF666666' }, size: 9 };
+        if (c === 9) cell.font = { color: { argb: 'FF666666' }, size: 9 };
       });
       row.height = Math.max(18, estimateLines(l.subject, 60) * 15 + 3, estimateLines(l.raw, 70) * 12 + 3);
     });
@@ -157,6 +162,49 @@
     ls.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 };
 
     return wb;
+  }
+
+
+  const SHORT = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+
+  function buildGroupSheet(ws, analysis, rows, label) {
+    ws.views = [{ state: 'frozen', ySplit: 3 }];
+    const widths = [14, 8, 8, 56, 10, 26];
+    widths.forEach((w, i) => { ws.getColumn(i + 1).width = w; });
+    ws.getCell('A1').value = 'Расписание по группам: ' + label;
+    ws.getCell('A1').font = { bold: true, size: 14 };
+    ws.getCell('A2').value = 'Неделя ' + analysis.sheetName + ' · ваши пары выделены жирным и значком ●';
+    ws.getCell('A2').font = { italic: true, color: { argb: 'FF666666' } };
+    const heads = ['День', 'Смена', 'Пара', 'Предмет', 'Каб.', 'Преподаватель'];
+    heads.forEach((h, i) => {
+      const c = ws.getCell(3, i + 1);
+      c.value = h; c.fill = HEAD_FILL; c.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+      c.alignment = { horizontal: 'center', vertical: 'middle' }; c.border = BORDERS;
+    });
+    let r = 4, cur = null;
+    rows.forEach((l) => {
+      if (l.group !== cur) {
+        cur = l.group;
+        const b = ws.getCell(r, 1);
+        b.value = 'Группа ' + cur;
+        ws.mergeCells(r, 1, r, 6);
+        b.font = { bold: true, size: 12, color: { argb: 'FF1F3A5F' } };
+        b.fill = solid('DCE6F2'); b.alignment = { vertical: 'middle', indent: 1 };
+        ws.getRow(r).height = 22; r++;
+      }
+      const d = analysis.days.find((x) => x.dow === l.dow) || {};
+      const vals = [SHORT[l.dow] + (d.date ? ' ' + d.date : ''), l.shiftNo ? l.shiftNo + ' (' + l.shift + ')' : '', slotLabel(l),
+        (l.mine ? '● ' : '') + l.subject, l.room || '', l.teacher || (/^ПП/i.test(l.subject) ? 'практика' : '—')];
+      vals.forEach((v, i) => {
+        const c = ws.getCell(r, i + 1);
+        c.value = v; c.border = BORDERS;
+        c.alignment = { vertical: 'top', wrapText: true, horizontal: i === 3 || i === 5 ? 'left' : 'center' };
+        if (l.fill) c.fill = solid(l.fill);
+        if (l.mine) c.font = { bold: true };
+      });
+      ws.getRow(r).height = Math.max(18, estimateLines(vals[3], 56) * 15 + 3);
+      r++;
+    });
   }
 
   // Имя файла: только буквы, цифры, пробел и . _ -

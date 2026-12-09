@@ -70,3 +70,21 @@ footer { margin-top: 24px; color: var(--muted); font-size: 13px; text-align: cen
 
 [hidden] { display: none !important; }
 .grid td.band { background: var(--accent-soft); color: var(--accent); font-weight: 700; padding: 8px 12px; }
+
+.modes { margin: 0 0 14px; }
+.lbl { color: var(--muted); font-size: 14px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.seg label { cursor: pointer; }
+.seg input { position: absolute; opacity: 0; pointer-events: none; }
+.seg span { display: block; padding: 8px 16px; }
+.seg input:checked + span { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.seg input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: -2px; }
+.chk { font-size: 14px; display: inline-flex; gap: 8px; align-items: center; cursor: pointer; }
+table.grid.by-group { min-width: 640px; }
+.grid.by-group td { vertical-align: middle; }
+.grid.by-group .mine td { font-weight: 700; }
+.grid.by-group td.c { text-align: center; white-space: nowrap; }
+.grid.by-group td.tint { color: #1c2430; }
+.grid .dim { color: var(--muted); font-weight: 400; }
+.grid.by-group th:nth-child(1) { width: 11%; } .grid.by-group th:nth-child(2) { width: 12%; } .grid.by-group th:nth-child(3) { width: 8%; }
+.grid.by-group th:nth-child(4) { width: 40%; } .grid.by-group th:nth-child(5) { width: 8%; }
