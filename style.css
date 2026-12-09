@@ -51,40 +51,23 @@ button.ghost { color: var(--muted); }
 .actions { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-top: 16px; }
 .actions .hint { margin: 0; }
 
-.scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-table.grid { border-collapse: collapse; width: 100%; min-width: 760px; table-layout: fixed; font-size: 14px; }
-.grid th, .grid td { border: 1px solid var(--line); padding: 8px; vertical-align: top; text-align: left; }
-.grid thead th { background: var(--accent); color: var(--accent-ink); text-align: center; font-weight: 600; }
-.grid thead th small { display: block; font-weight: 400; opacity: .85; }
-.grid th.slot { width: 64px; text-align: center; background: var(--cell); font-weight: 600; }
-.grid td.empty { background: var(--cell); }
-.grid td { padding: 4px; }
-.grid .lesson { padding: 6px 8px; border-radius: 6px; }
-.grid .lesson + .lesson { margin-top: 4px; }
-.grid .lesson .t { font-weight: 400; opacity: .75; font-size: 13px; }
-.grid .lesson.tint { color: #1c2430; }
-.grid .g { font-weight: 700; }
-.grid .r { font-weight: 700; display: block; margin-top: 2px; }
+/* предпросмотр: карточки по дням */
+.grp { font-size: 15px; font-weight: 700; color: var(--accent); margin: 18px 0 4px; }
+.day { border: 1px solid var(--line); border-radius: 12px; margin-top: 10px; overflow: hidden; }
+.day > h3 { margin: 0; padding: 8px 14px; font-size: 15px; background: var(--accent); color: var(--accent-ink); display: flex; justify-content: space-between; gap: 8px; }
+.day > h3 span { font-weight: 400; opacity: .85; }
+.shift { padding: 6px 14px; font-size: 12px; letter-spacing: .03em; text-transform: uppercase; color: var(--accent); background: var(--accent-soft); font-weight: 700; }
+.none { padding: 10px 14px; color: var(--muted); font-style: italic; }
+.les { display: grid; grid-template-columns: 52px 1fr; border-top: 1px solid var(--line); }
+.les .no { display: grid; place-items: center; font-weight: 700; background: var(--cell); border-right: 1px solid var(--line); padding: 8px 0; }
+.les .body { padding: 8px 12px; min-width: 0; overflow-wrap: anywhere; }
+.les .body b { display: block; }
+.les .r { font-weight: 700; }
+.les .tch { color: var(--muted); font-style: italic; }
+.les.tint .body, .les.tint .no { background: transparent; color: #1c2430; }
+.les.tint .tch { color: #3d4652; }
+.les.tint { background: var(--fill); }
 footer { margin-top: 24px; color: var(--muted); font-size: 13px; text-align: center; }
-@media (max-width: 520px) { h1 { font-size: 24px; } .card { padding: 16px; } }
-
+@media (min-width: 900px) { #preview .days { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; } }
+@media (max-width: 520px) { h1 { font-size: 24px; } .card { padding: 16px; } .wrap { padding: 20px 12px 40px; } .les { grid-template-columns: 44px 1fr; } }
 [hidden] { display: none !important; }
-.grid td.band { background: var(--accent-soft); color: var(--accent); font-weight: 700; padding: 8px 12px; }
-
-.modes { margin: 0 0 14px; }
-.lbl { color: var(--muted); font-size: 14px; }
-.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
-.seg label { cursor: pointer; }
-.seg input { position: absolute; opacity: 0; pointer-events: none; }
-.seg span { display: block; padding: 8px 16px; }
-.seg input:checked + span { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
-.seg input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: -2px; }
-.chk { font-size: 14px; display: inline-flex; gap: 8px; align-items: center; cursor: pointer; }
-table.grid.by-group { min-width: 640px; }
-.grid.by-group td { vertical-align: middle; }
-.grid.by-group .mine td { font-weight: 700; }
-.grid.by-group td.c { text-align: center; white-space: nowrap; }
-.grid.by-group td.tint { color: #1c2430; }
-.grid .dim { color: var(--muted); font-weight: 400; }
-.grid.by-group th:nth-child(1) { width: 11%; } .grid.by-group th:nth-child(2) { width: 12%; } .grid.by-group th:nth-child(3) { width: 8%; }
-.grid.by-group th:nth-child(4) { width: 40%; } .grid.by-group th:nth-child(5) { width: 8%; }

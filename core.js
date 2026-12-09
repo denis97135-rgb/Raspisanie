@@ -298,7 +298,10 @@
     });
     const teachers = [...cnt.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => a.name.localeCompare(b.name, 'ru'));
 
-    return { sheetName: ws.name, days, lessons, teachers, groupCount: new Set(groupsAll).size };
+    const gc = new Map();
+    lessons.forEach((l) => l.groups.forEach((g) => gc.set(g, (gc.get(g) || 0) + 1)));
+    const groups = [...gc.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+    return { sheetName: ws.name, days, lessons, teachers, groups, groupCount: groups.length };
   }
 
   // ---------- выбор пар преподавателя ----------
@@ -384,26 +387,38 @@
     return out;
   }
 
-  /**
-   * Все пары групп преподавателя (в том числе чужие и практику без преподавателя),
-   * по одной записи на группу, отсортировано по группам. mine = пара самого преподавателя.
-   */
-  function groupLessons(analysis, input, onlyMine) {
-    const qs = compileQuery(input);
-    if (!qs.length) return [];
-    const isMine = (l) => { const n = norm1(l.full); return qs.some((x) => x.test.test(n)); };
-    const myGroups = new Set();
-    analysis.lessons.forEach((l) => { if (isMine(l)) l.groups.forEach((g) => myGroups.add(g)); });
-    const out = [];
-    analysis.lessons.forEach((l) => {
-      const mine = isMine(l);
-      if (onlyMine && !mine) return;
-      const q = qs.find((x) => x.test.test(norm1(l.full))) || null;
-      const d = describe(l, q);
-      l.groups.filter((g) => myGroups.has(g)).forEach((g) => out.push(Object.assign({}, d, { group: g, groups: [g], mine })));
+  // Запрос со цифрой («ПО 41к», «ВТ 32») — это группа, без цифр — фамилия преподавателя
+  function queryKind(input) { return /\d/.test(String(input || '')) ? 'group' : 'teacher'; }
+
+  // «ПО 41к» == «по41к» == «PO 41k» (латинские двойники букв приводим к русским)
+  const LAT = { a: 'а', b: 'в', c: 'с', e: 'е', h: 'н', k: 'к', m: 'м', o: 'о', p: 'р', t: 'т', x: 'х', y: 'у' };
+  const normG = (s) => norm1(s).replace(/[a-z]/g, (ch) => LAT[ch] || ch).replace(/\s+/g, '');
+
+  /** Какие группы файла подходят под запрос (точное совпадение важнее начала названия). */
+  function findGroups(analysis, input) {
+    const res = [];
+    String(input || '').split(/[;,\n]+/).forEach((piece) => {
+      const p = normG(piece);
+      if (!p) return;
+      const all = analysis.groups.map((g) => g.name);
+      let hit = all.filter((n) => normG(n) === p);
+      if (!hit.length) hit = all.filter((n) => normG(n).startsWith(p));
+      hit.forEach((n) => { if (!res.includes(n)) res.push(n); });
     });
-    out.sort((a, b) => a.group.localeCompare(b.group, 'ru') || a.dow - b.dow || a.shiftNo - b.shiftNo || a.from - b.from);
-    return out;
+    return res;
+  }
+
+  /** Полное расписание групп: [{ group, lessons: [...] }], у каждой пары есть преподаватель (если указан). */
+  function groupSchedule(analysis, input) {
+    return findGroups(analysis, input).map((g) => {
+      const lessons = [];
+      analysis.lessons.forEach((l) => {
+        if (!l.groups.includes(g)) return;
+        lessons.push(Object.assign(describe(l, null), { groups: [g], group: g }));
+      });
+      lessons.sort((x, y) => x.dow - y.dow || x.shiftNo - y.shiftNo || x.from - y.from);
+      return { group: g, lessons };
+    });
   }
 
   // Похожие фамилии, если ничего не нашли (опечатка, другая буква)
@@ -423,5 +438,5 @@
       .sort((a, b) => a.d - b.d).slice(0, 5).map((x) => x.t.name);
   }
 
-  return { groupLessons, describe, shiftNo, shiftTitle, analyzeSheet, selectLessons, suggest, compileQuery, parseRoom, parseTheme, norm1, DOW_NAMES };
+  return { queryKind, findGroups, groupSchedule, describe, shiftNo, shiftTitle, analyzeSheet, selectLessons, suggest, compileQuery, parseRoom, parseTheme, norm1, DOW_NAMES };
 });

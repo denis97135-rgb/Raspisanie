@@ -30,31 +30,24 @@
     </section>
 
     <section class="card" id="step2" aria-labelledby="s2" hidden>
-      <h2 id="s2"><span class="n">2</span>Кто вы?</h2>
+      <h2 id="s2"><span class="n">2</span>Что показать?</h2>
       <div class="row">
-        <input type="text" id="who" list="teachers" placeholder="Фамилия, например: Касимжанов" autocomplete="off" spellcheck="false">
+        <input type="text" id="who" list="teachers" placeholder="Фамилия преподавателя или группа" autocomplete="off" spellcheck="false">
         <datalist id="teachers"></datalist>
-        <button type="button" class="ghost" id="clear" title="Забыть фамилию" hidden>Сбросить</button>
+        <button type="button" class="ghost" id="clear" hidden>Сбросить</button>
       </div>
-      <p class="hint">Можно с инициалами («Касимжанов АК») — тогда однофамильцы не попадут. Несколько фамилий — через запятую. Выберите из подсказок или впишите сами.</p>
+      <p class="hint"><b>Фамилия</b> (можно с инициалами: «Касимжанов АК») — расписание преподавателя: группа, предмет, кабинет.<br>
+        <b>Группа</b> (например «ПО 41к») — расписание группы для студентов: предметы, кабинеты и преподаватели. Несколько — через запятую.</p>
     </section>
 
     <section class="card" id="step3" aria-labelledby="s3" hidden>
       <h2 id="s3"><span class="n">3</span>Результат</h2>
-      <div class="row modes" id="modes">
-        <span class="lbl">Сортировка</span>
-        <div class="seg" role="radiogroup" aria-label="Сортировка">
-          <label><input type="radio" name="mode" value="days" checked><span>По дням</span></label>
-          <label><input type="radio" name="mode" value="groups"><span>По группам</span></label>
-        </div>
-        <label class="chk" id="allWrap" hidden><input type="checkbox" id="allGroups" checked> Показать все пары моих групп (с преподавателями)</label>
-      </div>
       <p class="msg" id="summary" aria-live="polite"></p>
       <div id="suggest" class="hint" hidden></div>
-      <div class="scroll"><div id="preview"></div></div>
+      <div id="preview"></div>
       <div class="actions">
         <button type="button" class="primary" id="download" disabled>Скачать Excel</button>
-        <span class="hint">Внутри два листа: «Расписание» (или «По группам») — основная таблица, «Список» — таблица с фильтрами.</span>
+        <span class="hint" id="dlHint"></span>
       </div>
     </section>
 

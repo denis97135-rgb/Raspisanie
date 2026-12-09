@@ -1,12 +1,11 @@
-/* app.js — интерфейс: загрузка файла, выбор преподавателя, предпросмотр, скачивание. */
+/* app.js — интерфейс: загрузка файла, запрос (фамилия или группа), предпросмотр, скачивание. */
 (function () {
   'use strict';
   const $ = (id) => document.getElementById(id);
   const el = { drop: $('drop'), file: $('file'), title: $('dropTitle'), sub: $('dropSub'), err: $('fileErr'),
     sheetRow: $('sheetRow'), sheet: $('sheet'), step2: $('step2'), step3: $('step3'), who: $('who'),
     list: $('teachers'), clear: $('clear'), summary: $('summary'), suggest: $('suggest'),
-    preview: $('preview'), dl: $('download'), allWrap: $('allWrap'), all: $('allGroups') };
-  const mode = () => document.querySelector('input[name=mode]:checked').value;
+    preview: $('preview'), dl: $('download'), dlHint: $('dlHint') };
 
   const KEY = 'raspisanie.who';
   const store = {
@@ -14,13 +13,11 @@
     set(v) { try { v ? localStorage.setItem(KEY, v) : localStorage.removeItem(KEY); } catch (e) { /* без хранилища тоже работает */ } },
   };
 
-  let analyses = [];   // [{ws-name, analysis}]
-  let current = null;  // выбранный анализ
-  let found = [];
-  let groupRows = [];      // пары преподавателя
-  let fileLabel = '';
+  let analyses = [];
+  let current = null;
+  let result = null; // { kind: 'teacher'|'group', lessons | groups }
 
-  function showError(msg) { el.err.textContent = msg; el.err.hidden = !msg; }
+  const showError = (msg) => { el.err.textContent = msg; el.err.hidden = !msg; };
 
   async function loadFile(file) {
     showError('');
@@ -39,11 +36,9 @@
       });
       if (!analyses.length) throw new Error('В файле не нашлось расписания: ждём строки вида «Пн 7.12» и названия групп над ними.');
 
-      fileLabel = file.name.replace(/\.xlsx$/i, '');
       el.title.textContent = 'Загружено: ' + file.name;
       el.sub.textContent = 'Чтобы заменить, перетащите другой файл или нажмите сюда.';
       el.drop.classList.add('done');
-
       el.sheet.innerHTML = '';
       analyses.forEach((a, i) => el.sheet.add(new Option(a.sheetName, i)));
       el.sheetRow.hidden = analyses.length < 2;
@@ -66,6 +61,7 @@
     current = analyses[i];
     el.list.innerHTML = '';
     current.teachers.forEach((t) => el.list.appendChild(new Option(t.name)));
+    current.groups.forEach((g) => el.list.appendChild(new Option(g.name)));
   }
 
   function refresh() {
@@ -73,121 +69,113 @@
     const q = el.who.value.trim();
     el.clear.hidden = !q;
     el.suggest.hidden = true;
+    el.preview.innerHTML = '';
+    result = null;
+    el.dl.disabled = true;
     if (!q) { el.step3.hidden = true; return; }
     el.step3.hidden = false;
-    found = ScheduleCore.selectLessons(current, q);
-    el.dl.disabled = !found.length;
-    el.preview.innerHTML = '';
 
-    if (!found.length) {
-      el.summary.className = 'msg err';
-      el.summary.textContent = 'Пар для «' + q + '» не найдено.';
-      const s = ScheduleCore.suggest(current, q);
-      if (s.length) {
-        el.suggest.hidden = false;
-        el.suggest.textContent = 'Возможно, вы имели в виду: ' + s.join(', ');
-      }
-      return;
-    }
-    const groups = new Set();
-    found.forEach((l) => l.groups.forEach((g) => groups.add(g)));
-    el.summary.className = 'msg ok';
-    el.summary.textContent = 'Найдено пар: ' + found.length + ' · групп: ' + groups.size;
-    el.allWrap.hidden = mode() !== 'groups';
-    if (mode() === 'groups') {
-      groupRows = ScheduleCore.groupLessons(current, q, !el.all.checked);
-      el.preview.appendChild(renderGroups(current, groupRows));
+    if (ScheduleCore.queryKind(q) === 'group') {
+      const groups = ScheduleCore.groupSchedule(current, q);
+      if (!groups.length) return notFound(q, 'Группа «' + q + '» не найдена.', current.groups.map((g) => g.name).filter((n) => n[0] === q[0].toUpperCase()).slice(0, 12));
+      result = { kind: 'group', groups };
+      const total = groups.reduce((n, g) => n + g.lessons.length, 0);
+      el.summary.className = 'msg ok';
+      el.summary.textContent = (groups.length === 1 ? 'Группа ' + groups[0].group : 'Групп: ' + groups.length) + ' · записей в расписании: ' + total;
+      el.dlHint.textContent = 'Для студентов: предметы, кабинеты и преподаватели. По листу на группу.';
+      groups.forEach((g) => {
+        const h = document.createElement('div'); h.className = 'grp'; h.textContent = 'Группа ' + g.group;
+        el.preview.appendChild(h);
+        el.preview.appendChild(renderDays(current, g.lessons, 'group'));
+      });
     } else {
-      groupRows = [];
-      el.preview.appendChild(renderGrid(current, found));
+      const lessons = ScheduleCore.selectLessons(current, q);
+      if (!lessons.length) return notFound(q, 'Пар для «' + q + '» не найдено.', ScheduleCore.suggest(current, q));
+      result = { kind: 'teacher', lessons };
+      const groups = new Set();
+      lessons.forEach((l) => l.groups.forEach((g) => groups.add(g)));
+      el.summary.className = 'msg ok';
+      el.summary.textContent = 'Найдено пар: ' + lessons.length + ' · групп: ' + groups.size;
+      el.dlHint.textContent = 'Листы: «Расписание» (дни по строкам, как в оригинале) и «Список» (с фильтрами).';
+      el.preview.appendChild(renderDays(current, lessons, 'teacher'));
     }
+    el.dl.disabled = false;
   }
 
-  const SHORT = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
-  function renderGroups(a, rows) {
-    const t = document.createElement('table');
-    t.className = 'grid by-group';
-    const hr = t.createTHead().insertRow();
-    ['День', 'Смена', 'Пара', 'Предмет', 'Каб.', 'Преподаватель'].forEach((h) => { hr.appendChild(document.createElement('th')).textContent = h; });
-    const body = t.createTBody();
-    let cur = null;
-    rows.forEach((l) => {
-      if (l.group !== cur) {
-        cur = l.group;
-        const c = body.insertRow().insertCell();
-        c.colSpan = 6; c.className = 'band'; c.textContent = 'Группа ' + cur;
-      }
-      const tr = body.insertRow();
-      if (l.mine) tr.className = 'mine';
-      const d = a.days.find((x) => x.dow === l.dow) || {};
-      const slot = l.from === l.to ? l.from : l.from + '–' + l.to;
-      const cells = [SHORT[l.dow] + (d.date ? ' ' + d.date : ''), l.shiftNo ? l.shiftNo + ' (' + l.shift + ')' : '', slot, (l.mine ? '● ' : '') + l.subject, l.room, l.teacher || (/^ПП/i.test(l.subject) ? 'практика' : '—')];
-      cells.forEach((v, i) => {
-        const td = tr.insertCell();
-        td.textContent = v;
-        if (i !== 3 && i !== 5) td.className = 'c';
-        if (l.fill) { td.style.background = '#' + l.fill; td.classList.add('tint'); }
-      });
-    });
-    return t;
+  function notFound(q, msg, hints) {
+    el.summary.className = 'msg err';
+    el.summary.textContent = msg;
+    if (hints && hints.length) { el.suggest.hidden = false; el.suggest.textContent = 'Возможно: ' + hints.join(', '); }
   }
 
-  // --- предпросмотр: та же сетка, что в Excel ---
-  function renderGrid(a, lessons) {
-    const t = document.createElement('table');
-    t.className = 'grid';
-    const head = t.createTHead().insertRow();
-    head.appendChild(document.createElement('th')).textContent = 'Пара';
+  // --- предпросмотр: карточки по дням (удобно и на телефоне) ---
+  function renderDays(a, lessons, kind) {
+    const wrap = document.createElement('div');
+    wrap.className = 'days';
     a.days.forEach((d) => {
-      const th = head.appendChild(document.createElement('th'));
-      th.textContent = d.name;
-      if (d.date) { const s = document.createElement('small'); s.textContent = d.date; th.appendChild(s); }
-    });
-    const body = t.createTBody();
-    const nos = [...new Set(lessons.map((l) => l.shiftNo))].sort((x, y) => x - y);
-    for (const no of nos) {
-    const inShift = lessons.filter((l) => l.shiftNo === no);
-    const time = (inShift.find((l) => l.shift) || {}).shift || '';
-    const bt = body.insertRow().insertCell();
-    bt.colSpan = a.days.length + 1; bt.className = 'band';
-    bt.textContent = ScheduleCore.shiftTitle(no, time);
-    const lastSlot = Math.max(...inShift.map((l) => l.to));
-    for (let s = 1; s <= lastSlot; s++) {
-      const tr = body.insertRow();
-      const th = tr.appendChild(document.createElement('th'));
-      th.className = 'slot'; th.textContent = s;
-      a.days.forEach((d) => {
-        const td = tr.insertCell();
-        const here = inShift.filter((l) => l.dow === d.dow && l.from <= s && l.to >= s);
-        if (!here.length) { td.className = 'empty'; return; }
-        here.forEach((l) => {
-          // у каждого занятия своя заливка — цвет относится именно к нему
-          const box = document.createElement('div');
-          box.className = 'lesson';
-          const g = document.createElement('span'); g.className = 'g'; g.textContent = l.groups.join(' + ');
-          box.appendChild(g);
-          box.appendChild(document.createElement('br'));
-          box.appendChild(document.createTextNode(l.subject));
-          if (l.room) { const r = document.createElement('span'); r.className = 'r'; r.textContent = 'каб. ' + l.room; box.appendChild(r); }
-          if (l.fill) { box.style.background = '#' + l.fill; box.classList.add('tint'); }
-          td.appendChild(box);
-        });
+      const day = document.createElement('section');
+      day.className = 'day';
+      const h = document.createElement('h3');
+      h.textContent = d.name;
+      if (d.date) { const s = document.createElement('span'); s.textContent = d.date; h.appendChild(s); }
+      day.appendChild(h);
+      const mine = lessons.filter((l) => l.dow === d.dow);
+      if (!mine.length) {
+        const n = document.createElement('div'); n.className = 'none'; n.textContent = 'нет пар';
+        day.appendChild(n);
+      }
+      [...new Set(mine.map((l) => l.shiftNo))].sort((x, y) => x - y).forEach((no) => {
+        const inShift = mine.filter((l) => l.shiftNo === no);
+        const time = (inShift.find((l) => l.shift) || {}).shift || '';
+        const sh = document.createElement('div'); sh.className = 'shift';
+        sh.textContent = ScheduleCore.shiftTitle(no, time);
+        day.appendChild(sh);
+        inShift.slice().sort((x, y) => x.from - y.from).forEach((l) => day.appendChild(lessonRow(l, kind)));
       });
+      wrap.appendChild(day);
+    });
+    return wrap;
+  }
+
+  function lessonRow(l, kind) {
+    const row = document.createElement('div');
+    row.className = 'les';
+    const no = document.createElement('div'); no.className = 'no';
+    no.textContent = l.from === l.to ? l.from : l.from + '–' + l.to;
+    const body = document.createElement('div'); body.className = 'body';
+    const add = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; e.textContent = text; body.appendChild(e); };
+    if (kind === 'teacher') {
+      add('b', '', l.groups.join(' + '));
+      add('span', '', l.subject);
+    } else {
+      add('b', '', l.subject);
     }
+    if (l.room) add('span', 'r', ' · каб. ' + l.room);
+    if (kind === 'group') {
+      const t = l.teacher || (/^ПП/i.test(l.subject) ? 'практика' : '');
+      if (t) add('div', 'tch', t);
     }
-    return t;
+    row.append(no, body);
+    if (l.fill) { row.classList.add('tint'); row.style.setProperty('--fill', '#' + l.fill); }
+    return row;
   }
 
   async function download() {
-    if (!found.length) return;
+    if (!result) return;
     const q = el.who.value.trim();
-    const wb = ScheduleExport.buildWorkbook(ExcelJS, current, found, q, { mode: mode(), groupRows });
+    let wb, name;
+    if (result.kind === 'group') {
+      wb = ScheduleExport.buildGroupsWorkbook(ExcelJS, current, result.groups);
+      const who = result.groups.length === 1 ? result.groups[0].group : 'группы';
+      name = 'Расписание ' + who + ' ' + current.sheetName;
+    } else {
+      wb = ScheduleExport.buildTeacherWorkbook(ExcelJS, current, result.lessons, q);
+      name = 'Расписание ' + q.split(/[;,]/)[0] + ' ' + current.sheetName;
+    }
     const buf = await wb.xlsx.writeBuffer();
-    const who = ScheduleExport.safeFileName(q.split(/[;,]/)[0]) || 'мои пары';
-    const name = ScheduleExport.safeFileName('Расписание ' + who + ' ' + current.sheetName) + '.xlsx';
     const url = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
     const a = document.createElement('a');
-    a.href = url; a.download = name;
+    a.href = url; a.download = (ScheduleExport.safeFileName(name) || 'Расписание') + '.xlsx';
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
     store.set(q);
@@ -205,8 +193,6 @@
 
   el.sheet.addEventListener('change', () => { pickSheet(+el.sheet.value); refresh(); });
   el.who.addEventListener('input', refresh);
-  document.querySelectorAll('input[name=mode]').forEach((r) => r.addEventListener('change', refresh));
-  el.all.addEventListener('change', refresh);
   el.clear.addEventListener('click', () => { el.who.value = ''; store.set(''); refresh(); el.who.focus(); });
   el.dl.addEventListener('click', download);
 })();

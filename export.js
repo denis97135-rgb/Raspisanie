@@ -1,7 +1,8 @@
 /*
- * export.js — собирает новый xlsx с парами одного преподавателя.
- * Лист 1 «Расписание» — недельная сетка (дни × пары), лист 2 «Список» — таблица для фильтрации.
- * Цвета заливки (серый, зелёный и любые другие) переносятся из исходного файла.
+ * export.js — собирает xlsx.
+ *  • для преподавателя: лист «Расписание» (дни — строки, пары — колонки, как в исходном файле) + лист «Список»;
+ *  • для группы: по листу на группу, в ячейках предмет, кабинет и преподаватель.
+ * Цвета заливки из исходного файла переносятся как есть.
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -13,198 +14,188 @@
   const BORDERS = { top: BORDER, left: BORDER, bottom: BORDER, right: BORDER };
   const HEAD_FILL = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1F3A5F' } };
   const solid = (rgb) => ({ type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF' + rgb } });
+  const GREY = { argb: 'FF666666' };
 
-  const shiftTitle = (no, time) => (no === 1 ? '1 смена · с ' + time : no === 2 ? '2 смена · с ' + time : 'Смена не указана');
   const slotLabel = (l) => (l.from === l.to ? String(l.from) : l.from + '–' + l.to);
+  const shiftTitle = (no, time) => (no === 1 ? '1 смена\nс ' + time : no === 2 ? '2 смена\nс ' + time : 'смена не указана');
+  const PAIR_W = 30;
 
-  // Сколько строк займёт текст при данной ширине колонки (для высоты строки)
   function estimateLines(text, width) {
     return text.split('\n').reduce((n, line) => n + Math.max(1, Math.ceil(line.length / Math.max(8, width * 0.95))), 0);
   }
 
-  function dayTitle(d) { return d.name + (d.date ? '\n' + d.date : ''); }
+  // Раскладываем пары по подстрокам: пересекающиеся по времени — в разные строки
+  function packRows(list) {
+    const rows = [];
+    list.slice().sort((a, b) => a.from - b.from || a.to - b.to).forEach((l) => {
+      const row = rows.find((r) => r.every((x) => x.to < l.from || x.from > l.to));
+      if (row) row.push(l); else rows.push([l]);
+    });
+    return rows;
+  }
 
-  /**
-   * ExcelJS — конструктор библиотеки, analysis — результат analyzeSheet, lessons — результат selectLessons.
-   * Возвращает Workbook.
-   */
-  function buildWorkbook(ExcelJS, analysis, lessons, teacherLabel, opts) {
-    opts = opts || {};
-    const wb = new ExcelJS.Workbook();
-    wb.creator = 'Расписание преподавателя';
-    wb.created = new Date();
-
-    // ---------- Лист 1: сетка ----------
-    const byGroups = opts.mode === 'groups';
-    const ws = wb.addWorksheet(byGroups ? 'По группам' : 'Расписание', { views: [{ state: 'frozen', xSplit: 1, ySplit: 4 }] });
-    const days = analysis.days;
-    if (byGroups) buildGroupSheet(ws, analysis, opts.groupRows || [], teacherLabel);
-    else {
-    const DAY_W = 34;
-
-    ws.getColumn(1).width = 10;
-    days.forEach((_, i) => { ws.getColumn(i + 2).width = DAY_W; });
-
-    ws.getCell('A1').value = 'Расписание: ' + teacherLabel;
-    ws.getCell('A1').font = { bold: true, size: 14 };
-    ws.getCell('A2').value = 'Неделя ' + analysis.sheetName + ' · пар в неделю: ' + lessons.length;
-    ws.getCell('A2').font = { italic: true, color: { argb: 'FF666666' } };
-
-    const hr = 4;
-    ws.getRow(hr).height = 36;
-    const hc = ws.getCell(hr, 1);
-    hc.value = 'Пара';
-    days.forEach((d, i) => { ws.getCell(hr, i + 2).value = dayTitle(d); });
-    for (let c = 1; c <= days.length + 1; c++) {
-      const cell = ws.getCell(hr, c);
-      cell.fill = HEAD_FILL;
-      cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
-      cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
-      cell.border = BORDERS;
+  // Содержимое ячейки: rich-текст и обычный текст (для оценки высоты)
+  function cellContent(l, kind) {
+    const rich = [], plain = [];
+    const add = (text, font) => { rich.push(font ? { text, font } : { text }); plain.push(text); };
+    if (kind === 'teacher') {
+      add(l.groups.join(' + '), { bold: true, size: 12 });
+      add('\n' + l.subject);
+      if (l.room) add('\nкаб. ' + l.room, { bold: true });
+    } else {
+      add(l.subject, { bold: true });
+      if (l.room) add('\nкаб. ' + l.room, { bold: true });
+      const t = l.teacher || (/^ПП/i.test(l.subject) ? 'практика' : '');
+      if (t) add('\n' + t, { italic: true, color: GREY });
     }
+    return { rich, plain: plain.join('') };
+  }
 
-    // Если в одну пару попадает несколько занятий (разные смены, потоки), каждому — своя строка,
-    // чтобы цвет заливки относился именно к нему.
-    let r = hr + 1;
-    const nos = [...new Set(lessons.map((l) => l.shiftNo))].sort((a, b) => a - b);
-    for (const no of nos) {
-    const inShift = lessons.filter((l) => l.shiftNo === no);
-    const time = (inShift.find((l) => l.shift) || {}).shift || '';
-    const band = ws.getCell(r, 1);
-    band.value = shiftTitle(no, time);
-    ws.mergeCells(r, 1, r, days.length + 1);
-    band.font = { bold: true, size: 12, color: { argb: 'FF1F3A5F' } };
-    band.fill = solid('DCE6F2');
-    band.alignment = { vertical: 'middle', indent: 1 };
-    ws.getRow(r).height = 24;
-    r++;
-    const lastSlot = Math.max(...inShift.map((l) => l.to));
-    for (let s = 1; s <= lastSlot; s++) {
-      const perDay = days.map((d) => inShift.filter((l) => l.dow === d.dow && l.from <= s && l.to >= s));
-      const k = Math.max(1, ...perDay.map((x) => x.length));
-      const rows = [];
-      for (let i = 0; i < k; i++) rows.push(r + i);
+  /** Таблица «дни — строки, пары — колонки». Возвращает следующую свободную строку. */
+  function writeTimetable(ws, analysis, lessons, kind, top) {
+    const maxSlot = Math.max(4, ...lessons.map((l) => l.to));
+    ws.getColumn(1).width = 18;
+    ws.getColumn(2).width = 11;
+    for (let i = 0; i < maxSlot; i++) ws.getColumn(3 + i).width = PAIR_W;
 
-      const lab = ws.getCell(r, 1);
-      lab.value = s + ' пара';
-      for (const rr of rows) {
-        const c = ws.getCell(rr, 1);
-        c.font = { bold: true };
+    const heads = ['День', 'Смена'];
+    for (let i = 1; i <= maxSlot; i++) heads.push(i + ' пара');
+    heads.forEach((h, i) => {
+      const c = ws.getCell(top, i + 1);
+      c.value = h;
+      c.fill = HEAD_FILL;
+      c.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+      c.alignment = { horizontal: 'center', vertical: 'middle' };
+      c.border = BORDERS;
+    });
+    ws.getRow(top).height = 24;
+
+    let r = top + 1;
+    analysis.days.forEach((d) => {
+      const dayLessons = lessons.filter((l) => l.dow === d.dow);
+      const dayStart = r;
+      const dayCell = ws.getCell(r, 1);
+      dayCell.value = d.name + (d.date ? '\n' + d.date : '');
+
+      if (!dayLessons.length) {
+        const c = ws.getCell(r, 3);
+        c.value = 'нет пар';
+        ws.mergeCells(r, 3, r, 2 + maxSlot);
+        c.font = { italic: true, color: GREY };
         c.alignment = { horizontal: 'center', vertical: 'middle' };
-        c.border = BORDERS;
-        c.fill = solid('F2F2F2');
+        for (let k = 2; k <= 2 + maxSlot; k++) ws.getCell(r, k).border = BORDERS;
+        ws.getRow(r).height = 28;
+        r++;
+      } else {
+        const nos = [...new Set(dayLessons.map((l) => l.shiftNo))].sort((a, b) => a - b);
+        nos.forEach((no) => {
+          const inShift = dayLessons.filter((l) => l.shiftNo === no);
+          const time = (inShift.find((l) => l.shift) || {}).shift || '';
+          const rows = packRows(inShift);
+          const shiftStart = r;
+          rows.forEach((row) => {
+            for (let k = 3; k < 3 + maxSlot; k++) ws.getCell(r, k).border = BORDERS;
+            let h = 30;
+            row.forEach((l) => {
+              const c1 = 2 + l.from, c2 = 2 + l.to;
+              const cell = ws.getCell(r, c1);
+              const { rich, plain } = cellContent(l, kind);
+              cell.value = { richText: rich };
+              cell.alignment = { vertical: 'top', wrapText: true };
+              if (c2 > c1) ws.mergeCells(r, c1, r, c2);
+              for (let k = c1; k <= c2; k++) {
+                ws.getCell(r, k).border = BORDERS;
+                if (l.fill) ws.getCell(r, k).fill = solid(l.fill);
+              }
+              h = Math.max(h, estimateLines(plain, PAIR_W * (c2 - c1 + 1)) * 15 + 8);
+            });
+            ws.getRow(r).height = Math.min(409, h);
+            r++;
+          });
+          const sc = ws.getCell(shiftStart, 2);
+          sc.value = shiftTitle(no, time);
+          if (r - 1 > shiftStart) ws.mergeCells(shiftStart, 2, r - 1, 2);
+          for (let k = shiftStart; k < r; k++) {
+            ws.getCell(k, 2).border = BORDERS;
+            ws.getCell(k, 2).fill = solid('F2F2F2');
+          }
+          sc.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+          sc.font = { size: 10 };
+        });
       }
-      if (k > 1) ws.mergeCells(r, 1, r + k - 1, 1);
+      if (r - 1 > dayStart) ws.mergeCells(dayStart, 1, r - 1, 1);
+      dayCell.font = { bold: true };
+      dayCell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+      for (let k = dayStart; k < r; k++) { ws.getCell(k, 1).border = BORDERS; ws.getCell(k, 1).fill = solid('E8EEF6'); }
+    });
+    return r;
+  }
 
-      const heights = rows.map(() => 30);
-      days.forEach((d, di) => {
-        const list = perDay[di];
-        rows.forEach((rr) => {
-          const c = ws.getCell(rr, di + 2);
-          c.border = BORDERS;
-          c.alignment = { vertical: 'top', wrapText: true };
-        });
-        list.forEach((l, i) => {
-          const cell = ws.getCell(rows[i], di + 2);
-          const g = l.groups.join(' + ');
-          const rich = [{ text: g, font: { bold: true, size: 12 } }];
-          let plain = g;
-          rich.push({ text: '\n' + l.subject });
-          plain += '\n' + l.subject;
-          if (l.room) { rich.push({ text: '\nкаб. ' + l.room, font: { bold: true } }); plain += '\nкаб. ' + l.room; }
-          cell.value = { richText: rich };
-          if (l.fill) cell.fill = solid(l.fill);
-          const n = estimateLines(plain, DAY_W) * 15 + 8;
-          // одно занятие на несколько строк — растягиваем ячейку на все строки пары
-          if (list.length === 1 && k > 1) {
-            ws.mergeCells(rows[0], di + 2, rows[k - 1], di + 2);
-            const share = Math.ceil(n / k);
-            rows.forEach((_, ri) => { heights[ri] = Math.max(heights[ri], share); });
-          } else heights[i] = Math.max(heights[i], n);
-        });
-      });
-      rows.forEach((rr, ri) => { ws.getRow(rr).height = Math.min(409, heights[ri]); });
-      r += k;
-    }
-    }
+  function title(ws, text, sub) {
+    ws.getCell('A1').value = text;
+    ws.getCell('A1').font = { bold: true, size: 14 };
+    ws.getCell('A2').value = sub;
+    ws.getCell('A2').font = { italic: true, color: GREY };
+  }
 
-    }
-    ws.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 };
+  const landscape = (ws) => { ws.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 }; };
 
-    // ---------- Лист 2: список ----------
+  function newWorkbook(ExcelJS) {
+    const wb = new ExcelJS.Workbook();
+    wb.creator = 'Расписание';
+    wb.created = new Date();
+    return wb;
+  }
+
+  /** Документ для преподавателя. */
+  function buildTeacherWorkbook(ExcelJS, analysis, lessons, label) {
+    const wb = newWorkbook(ExcelJS);
+    const ws = wb.addWorksheet('Расписание', { views: [{ state: 'frozen', xSplit: 2, ySplit: 4 }] });
+    title(ws, 'Расписание: ' + label, 'Неделя ' + analysis.sheetName + ' · пар в неделю: ' + lessons.length);
+    writeTimetable(ws, analysis, lessons, 'teacher', 4);
+    landscape(ws);
+
     const ls = wb.addWorksheet('Список', { views: [{ state: 'frozen', ySplit: 1 }] });
-    const cols = [
-      ['День', 14], ['Дата', 8], ['Пара', 7], ['Смена', 9], ['Группа', 18], ['Предмет', 60], ['Кабинет', 11], ['Преподаватель', 22], ['Как в расписании', 70],
-    ];
+    const cols = [['День', 14], ['Дата', 8], ['Пара', 7], ['Смена', 11], ['Группа', 18], ['Предмет', 60], ['Кабинет', 11], ['Преподаватель', 22], ['Как в расписании', 70]];
     ls.columns = cols.map(([header, width]) => ({ header, width }));
-    const head = ls.getRow(1);
-    head.height = 22;
-    head.eachCell((cell) => {
+    ls.getRow(1).height = 22;
+    ls.getRow(1).eachCell((cell) => {
       cell.fill = HEAD_FILL;
       cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
       cell.alignment = { vertical: 'middle', horizontal: 'center' };
       cell.border = BORDERS;
     });
     lessons.forEach((l) => {
-      const d = days.find((x) => x.dow === l.dow) || {};
+      const d = analysis.days.find((x) => x.dow === l.dow) || {};
       const row = ls.addRow([d.name || '', d.date || '', slotLabel(l), l.shiftNo ? l.shiftNo + ' (' + l.shift + ')' : '', l.groups.join(' + '), l.subject, l.room || '', l.teacher || '', l.raw]);
-      row.alignment = { vertical: 'top', wrapText: true };
       row.eachCell((cell, c) => {
         cell.border = BORDERS;
+        cell.alignment = { vertical: 'top', wrapText: true, horizontal: [2, 3, 4, 7].includes(c) ? 'center' : 'left' };
         if (l.fill) cell.fill = solid(l.fill);
-        if (c === 3 || c === 4 || c === 7 || c === 2) cell.alignment = { vertical: 'top', horizontal: 'center', wrapText: true };
         if (c === 5 || c === 7) cell.font = { bold: true };
-        if (c === 9) cell.font = { color: { argb: 'FF666666' }, size: 9 };
+        if (c === 9) cell.font = { color: GREY, size: 9 };
       });
       row.height = Math.max(18, estimateLines(l.subject, 60) * 15 + 3, estimateLines(l.raw, 70) * 12 + 3);
     });
     if (lessons.length) ls.autoFilter = { from: { row: 1, column: 1 }, to: { row: lessons.length + 1, column: cols.length } };
-    ls.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 };
-
+    landscape(ls);
     return wb;
   }
 
-
-  const SHORT = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
-
-  function buildGroupSheet(ws, analysis, rows, label) {
-    ws.views = [{ state: 'frozen', ySplit: 3 }];
-    const widths = [14, 8, 8, 56, 10, 26];
-    widths.forEach((w, i) => { ws.getColumn(i + 1).width = w; });
-    ws.getCell('A1').value = 'Расписание по группам: ' + label;
-    ws.getCell('A1').font = { bold: true, size: 14 };
-    ws.getCell('A2').value = 'Неделя ' + analysis.sheetName + ' · ваши пары выделены жирным и значком ●';
-    ws.getCell('A2').font = { italic: true, color: { argb: 'FF666666' } };
-    const heads = ['День', 'Смена', 'Пара', 'Предмет', 'Каб.', 'Преподаватель'];
-    heads.forEach((h, i) => {
-      const c = ws.getCell(3, i + 1);
-      c.value = h; c.fill = HEAD_FILL; c.font = { bold: true, color: { argb: 'FFFFFFFF' } };
-      c.alignment = { horizontal: 'center', vertical: 'middle' }; c.border = BORDERS;
+  /** Документ для студентов: по листу на группу. groups = [{ group, lessons }]. */
+  function buildGroupsWorkbook(ExcelJS, analysis, groups) {
+    const wb = newWorkbook(ExcelJS);
+    const used = new Set();
+    groups.forEach((g) => {
+      let name = g.group.replace(/[\\/*?:[\]]/g, '').trim().slice(0, 28) || 'Группа';
+      for (let i = 2; used.has(name.toLowerCase()); i++) name = name.slice(0, 26) + ' ' + i;
+      used.add(name.toLowerCase());
+      const ws = wb.addWorksheet(name, { views: [{ state: 'frozen', xSplit: 2, ySplit: 4 }] });
+      title(ws, 'Группа ' + g.group, 'Неделя ' + analysis.sheetName);
+      writeTimetable(ws, analysis, g.lessons, 'group', 4);
+      landscape(ws);
     });
-    let r = 4, cur = null;
-    rows.forEach((l) => {
-      if (l.group !== cur) {
-        cur = l.group;
-        const b = ws.getCell(r, 1);
-        b.value = 'Группа ' + cur;
-        ws.mergeCells(r, 1, r, 6);
-        b.font = { bold: true, size: 12, color: { argb: 'FF1F3A5F' } };
-        b.fill = solid('DCE6F2'); b.alignment = { vertical: 'middle', indent: 1 };
-        ws.getRow(r).height = 22; r++;
-      }
-      const d = analysis.days.find((x) => x.dow === l.dow) || {};
-      const vals = [SHORT[l.dow] + (d.date ? ' ' + d.date : ''), l.shiftNo ? l.shiftNo + ' (' + l.shift + ')' : '', slotLabel(l),
-        (l.mine ? '● ' : '') + l.subject, l.room || '', l.teacher || (/^ПП/i.test(l.subject) ? 'практика' : '—')];
-      vals.forEach((v, i) => {
-        const c = ws.getCell(r, i + 1);
-        c.value = v; c.border = BORDERS;
-        c.alignment = { vertical: 'top', wrapText: true, horizontal: i === 3 || i === 5 ? 'left' : 'center' };
-        if (l.fill) c.fill = solid(l.fill);
-        if (l.mine) c.font = { bold: true };
-      });
-      ws.getRow(r).height = Math.max(18, estimateLines(vals[3], 56) * 15 + 3);
-      r++;
-    });
+    return wb;
   }
 
   // Имя файла: только буквы, цифры, пробел и . _ -
@@ -212,5 +203,5 @@
     return String(s).replace(/[^\p{L}\p{N} ._-]+/gu, '').replace(/\s+/g, ' ').trim();
   }
 
-  return { buildWorkbook, safeFileName };
+  return { buildTeacherWorkbook, buildGroupsWorkbook, safeFileName };
 });
