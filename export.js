@@ -203,7 +203,7 @@
     const wb = newWorkbook(ExcelJS);
     const ws = wb.addWorksheet(campusName.replace(/[\\/*?:[\]]/g, ''), { views: [{ state: 'frozen', ySplit: 4 }] });
     title(ws, campusName, 'Неделя ' + analysis.sheetName + ' · пар: ' + lessons.length);
-    const cols = [['День', 14], ['Дата', 8], ['Смена', 11], ['Пара', 7], ['Группа', 26], ['Предмет', 60], ['Кабинет', 11], ['Преподаватель', 22]];
+    const cols = [['День', 14], ['Дата', 8], ['Смена', 11], ['Пара', 7], ['Группа', 26], ['Предмет', 60], ['Кабинет', 11], ['Преподаватель', 22], ['Место', 12]];
     cols.forEach(([h, w], i) => {
       ws.getColumn(i + 1).width = w;
       const c = ws.getCell(4, i + 1);
@@ -213,12 +213,12 @@
     ws.getRow(4).height = 22;
     lessons.forEach((l, i) => {
       const d = analysis.days.find((x) => x.dow === l.dow) || {};
-      const vals = [d.name || '', d.date || '', l.shiftNo ? l.shiftNo + ' (' + l.shift + ')' : '', slotLabel(l), l.groups.join(' + '), l.subject, l.room || '', l.teacher || (/^ПП/i.test(l.subject) ? 'практика' : '')];
+      const vals = [d.name || '', d.date || '', l.shiftNo ? l.shiftNo + ' (' + l.shift + ')' : '', slotLabel(l), l.groups.join(' + '), l.subject, l.room || '', l.teacher || (/^ПП/i.test(l.subject) ? 'практика' : ''), ({ A: 'Корпус А', B: 'Корпус Б', online: 'Онлайн' })[l.campus] || ''];
       const r = 5 + i;
       vals.forEach((v, k) => {
         const c = ws.getCell(r, k + 1);
         c.value = v; c.border = BORDERS;
-        c.alignment = { vertical: 'top', wrapText: true, horizontal: [1, 4, 5, 6, 8].includes(k + 1) && k + 1 !== 4 ? 'left' : 'center' };
+        c.alignment = { vertical: 'top', wrapText: true, horizontal: [1, 5, 6, 8].includes(k + 1) ? 'left' : 'center' };
         if (l.fill) c.fill = solid(l.fill);
         if (k === 4 || k === 6) c.font = { bold: true };
       });

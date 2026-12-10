@@ -410,6 +410,34 @@
     return n;
   }
 
+  // «403 / 405» → ['403','405']; регистр и слово «каб» не важны
+  const roomTokens = (r) => String(r || '').toLowerCase().replace(/каб(?:инет)?\.?/g, ' ').split(/[\\\/,\s]+/).filter(Boolean);
+
+  /** Кабинеты файла для подсказок: [{ room, count }] по возрастанию номера. */
+  function roomList(analysis) {
+    const m = new Map();
+    analysis.lessons.forEach((l) => {
+      const r = describe(l, null).room;
+      new Set(roomTokens(r)).forEach((t) => m.set(t, (m.get(t) || 0) + 1));
+    });
+    return [...m.entries()].map(([room, count]) => ({ room, count }))
+      .sort((a, b) => a.room.localeCompare(b.room, 'ru', { numeric: true }));
+  }
+
+  /** Все пары недели в одном кабинете (любая группа, любой преподаватель). */
+  function roomLessons(analysis, input) {
+    const want = roomTokens(input);
+    if (!want.length) return [];
+    const out = [];
+    analysis.lessons.forEach((l) => {
+      const d = describe(l, null);
+      const have = roomTokens(d.room);
+      if (want.every((w) => have.includes(w))) out.push(d);
+    });
+    out.sort((a, b) => a.dow - b.dow || a.shiftNo - b.shiftNo || a.from - b.from || a.groups[0].localeCompare(b.groups[0], 'ru'));
+    return out;
+  }
+
   // Запрос со цифрой («ПО 41к», «ВТ 32») — это группа, без цифр — фамилия преподавателя
   function queryKind(input) { return /\d/.test(String(input || '')) ? 'group' : 'teacher'; }
 
@@ -461,5 +489,5 @@
       .sort((a, b) => a.d - b.d).slice(0, 5).map((x) => x.t.name);
   }
 
-  return { campusOf, campusLessons, campusCounts, CAMPUS_NAMES, queryKind, findGroups, groupSchedule, describe, shiftNo, shiftTitle, analyzeSheet, selectLessons, suggest, compileQuery, parseRoom, parseTheme, norm1, DOW_NAMES };
+  return { roomList, roomLessons, campusOf, campusLessons, campusCounts, CAMPUS_NAMES, queryKind, findGroups, groupSchedule, describe, shiftNo, shiftTitle, analyzeSheet, selectLessons, suggest, compileQuery, parseRoom, parseTheme, norm1, DOW_NAMES };
 });

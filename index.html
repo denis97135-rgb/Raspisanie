@@ -34,11 +34,19 @@
       <div class="seg tabs" role="radiogroup" aria-label="Режим">
         <label><input type="radio" name="view" value="query" checked><span>Преподаватель / группа</span></label>
         <label><input type="radio" name="view" value="campus"><span>По корпусам</span></label>
+        <label><input type="radio" name="view" value="room"><span>По кабинетам</span></label>
       </div>
       <div class="row" id="queryRow">
         <input type="text" id="who" list="teachers" placeholder="Фамилия преподавателя или группа" autocomplete="off" spellcheck="false">
         <datalist id="teachers"></datalist>
         <button type="button" class="ghost" id="clear" hidden>Сбросить</button>
+      </div>
+      <div id="roomRow" hidden>
+        <div class="row">
+          <input type="text" id="roomIn" list="rooms" placeholder="Номер кабинета, например 504" inputmode="numeric" autocomplete="off" spellcheck="false">
+          <datalist id="rooms"></datalist>
+        </div>
+        <p class="hint">Все пары недели в этом кабинете: день, смена, пара, группа, предмет и преподаватель.</p>
       </div>
       <div id="campusRow" hidden>
         <div class="seg" role="radiogroup" aria-label="Место проведения">

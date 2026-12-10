@@ -6,7 +6,7 @@
     sheetRow: $('sheetRow'), sheet: $('sheet'), step2: $('step2'), step3: $('step3'), who: $('who'),
     list: $('teachers'), clear: $('clear'), summary: $('summary'), suggest: $('suggest'),
     preview: $('preview'), dl: $('download'), dlHint: $('dlHint'),
-    queryRow: $('queryRow'), queryHint: $('queryHint'), campusRow: $('campusRow') };
+    queryRow: $('queryRow'), queryHint: $('queryHint'), campusRow: $('campusRow'), roomRow: $('roomRow'), roomIn: $('roomIn'), rooms: $('rooms') };
   const view = () => document.querySelector('input[name=view]:checked').value;
   const campus = () => document.querySelector('input[name=campus]:checked').value;
 
@@ -71,20 +71,25 @@
     el.list.innerHTML = '';
     current.teachers.forEach((t) => el.list.appendChild(new Option(t.name)));
     current.groups.forEach((g) => el.list.appendChild(new Option(g.name)));
+    current.rooms = ScheduleCore.roomList(current);
+    el.rooms.innerHTML = '';
+    current.rooms.forEach((r) => el.rooms.appendChild(new Option(r.room)));
   }
 
   function refresh() {
     if (!current) return;
     const q = el.who.value.trim();
-    const isCampus = view() === 'campus';
-    el.queryRow.hidden = el.queryHint.hidden = isCampus;
+    const isCampus = view() === 'campus', isRoom = view() === 'room';
+    el.queryRow.hidden = el.queryHint.hidden = isCampus || isRoom;
     el.campusRow.hidden = !isCampus;
+    el.roomRow.hidden = !isRoom;
     el.clear.hidden = !q;
     el.suggest.hidden = true;
     el.preview.innerHTML = '';
     result = null;
     el.dl.disabled = true;
     if (isCampus) return showCampus();
+    if (isRoom) return showRoom();
     if (!q) { el.step3.hidden = true; return; }
     el.step3.hidden = false;
 
@@ -129,6 +134,20 @@
     el.dl.disabled = !lessons.length;
   }
 
+  function showRoom() {
+    const q = el.roomIn.value.trim();
+    el.step3.hidden = !q;
+    if (!q) return;
+    const lessons = ScheduleCore.roomLessons(current, q);
+    if (!lessons.length) return notFound(q, 'В кабинете «' + q + '» пар не найдено.', current.rooms.map((r) => r.room).filter((r) => r.startsWith(q.toLowerCase())).slice(0, 12));
+    result = { kind: 'room', room: q, lessons };
+    el.summary.className = 'msg ok';
+    el.summary.textContent = 'Кабинет ' + q + ': пар в неделю — ' + lessons.length;
+    el.dlHint.textContent = 'Таблица с фильтрами: день, смена, пара, группа, предмет, преподаватель, место.';
+    el.preview.appendChild(renderDays(current, lessons, 'room'));
+    el.dl.disabled = false;
+  }
+
   function notFound(q, msg, hints) {
     el.summary.className = 'msg err';
     el.summary.textContent = msg;
@@ -171,18 +190,18 @@
     no.textContent = l.from === l.to ? l.from : l.from + '–' + l.to;
     const body = document.createElement('div'); body.className = 'body';
     const add = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; e.textContent = text; body.appendChild(e); };
-    if (kind === 'teacher' || kind === 'campus') {
+    if (kind === 'teacher' || kind === 'campus' || kind === 'room') {
       add('b', '', l.groups.join(' + '));
       add('span', '', l.subject);
     } else {
       add('b', '', l.subject);
     }
-    if (l.room) add('span', 'r', ' · каб. ' + l.room);
-    if (kind === 'group' || kind === 'campus') {
+    if (l.room && kind !== 'room') add('span', 'r', ' · каб. ' + l.room);
+    if (kind === 'group' || kind === 'campus' || kind === 'room') {
       const t = l.teacher || (/^ПП/i.test(l.subject) ? 'практика' : '');
       if (t) add('div', 'tch', t);
     }
-    if (kind !== 'campus' && l.campus && l.campus !== 'A') add('span', 'badge', ScheduleCore.CAMPUS_NAMES[l.campus]);
+    if (kind !== 'campus' && l.campus && (l.campus !== 'A' || kind === 'room')) add('span', 'badge', ScheduleCore.CAMPUS_NAMES[l.campus]);
     row.append(no, body);
     if (l.fill) { row.classList.add('tint'); row.style.setProperty('--fill', '#' + l.fill); }
     return row;
@@ -192,7 +211,10 @@
     if (!result) return;
     const q = el.who.value.trim();
     let wb, name;
-    if (result.kind === 'campus') {
+    if (result.kind === 'room') {
+      wb = ScheduleExport.buildCampusWorkbook(ExcelJS, current, result.lessons, 'Кабинет ' + result.room);
+      name = 'Кабинет ' + result.room + ' ' + current.sheetName;
+    } else if (result.kind === 'campus') {
       const cn = ScheduleCore.CAMPUS_NAMES[result.campus];
       wb = ScheduleExport.buildCampusWorkbook(ExcelJS, current, result.lessons, cn);
       name = cn + ' ' + current.sheetName;
@@ -210,7 +232,7 @@
     a.href = url; a.download = (ScheduleExport.safeFileName(name) || 'Расписание') + '.xlsx';
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
-    if (result.kind !== 'campus') store.set(q);
+    if (result.kind === 'teacher' || result.kind === 'group') store.set(q);
   }
 
   // --- события ---
@@ -225,6 +247,7 @@
 
   el.sheet.addEventListener('change', () => { pickSheet(+el.sheet.value); refresh(); });
   el.who.addEventListener('input', refresh);
+  el.roomIn.addEventListener('input', refresh);
   document.querySelectorAll('input[name=view],input[name=campus]').forEach((r) => r.addEventListener('change', refresh));
   el.clear.addEventListener('click', () => { el.who.value = ''; store.set(''); refresh(); el.who.focus(); });
   el.dl.addEventListener('click', download);
