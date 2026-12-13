@@ -153,7 +153,11 @@
       if (!rng) return { master: true, r1: r, c1: c, r2: r, c2: c };
       return { master: rng.r1 === r && rng.c1 === c, r1: rng.r1, c1: rng.c1, r2: rng.r2, c2: rng.c2 };
     };
-    const textAt = (r, c) => clean(ws.getCell(r, c).text);
+    // Хвост объединённой ячейки не читаем (у пустого объединения ExcelJS падает), текст берём у главной
+    const textAt = (r, c) => {
+      if (!info(r, c).master) return '';
+      try { return clean(ws.getCell(r, c).text); } catch (e) { return ''; }
+    };
 
     // 1. ячейки с днями недели («Пн 7.12», «Дб 7.12»)
     const dayCells = [];
