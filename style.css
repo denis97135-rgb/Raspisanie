@@ -84,3 +84,16 @@ footer { margin-top: 24px; color: var(--muted); font-size: 13px; text-align: cen
 .seg input:checked + span { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
 .seg input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: -2px; }
 #campusRow { margin-top: 2px; }
+
+/* установка приложения на телефон */
+.install { position: fixed; left: 12px; right: 12px; bottom: 12px; z-index: 20; display: flex; gap: 12px; align-items: flex-start;
+  background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 14px; padding: 14px;
+  box-shadow: 0 8px 30px rgba(0,0,0,.25); max-width: 520px; margin: 0 auto; }
+.install img { border-radius: 10px; flex: none; }
+.install .it { min-width: 0; }
+.install p { margin: 2px 0 6px; font-size: 14px; color: var(--muted); }
+.install ol { margin: 4px 0 8px; padding-left: 20px; font-size: 14px; }
+.install .ib { display: flex; gap: 8px; flex-wrap: wrap; }
+.install button { padding: 8px 14px; }
+.linkbtn { background: none; border: 0; padding: 6px; color: var(--accent); text-decoration: underline; font-size: 13px; cursor: pointer; }
+@media (display-mode: standalone) { .install, #installAgain { display: none !important; } }

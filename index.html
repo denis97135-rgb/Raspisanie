@@ -7,6 +7,12 @@
   <meta name="description" content="Загрузите общее расписание колледжа в Excel и получите файл только со своими парами.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231f3a5f'/%3E%3Cpath d='M8 12h16M8 17h16M8 22h10' stroke='%23fff' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="style.css">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#1f3a5f">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Расписание">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 </head>
 <body>
   <main class="wrap">
@@ -71,8 +77,24 @@
       </div>
     </section>
 
-    <footer>Данные не отправляются на сервер. Исходный файл не меняется.</footer>
+    <footer>
+      Данные не отправляются на сервер. Исходный файл не меняется.
+      <div><button type="button" class="linkbtn" id="installAgain" hidden>Установить на телефон как приложение</button></div>
+    </footer>
   </main>
+
+  <aside class="install" id="install" role="dialog" aria-label="Установка приложения" hidden>
+    <img src="icons/icon-192.png" alt="" width="44" height="44">
+    <div class="it">
+      <strong>Моё расписание</strong>
+      <p id="installText"></p>
+      <ol id="installSteps" hidden></ol>
+      <div class="ib">
+        <button type="button" class="primary" id="installGo" hidden>Установить</button>
+        <button type="button" class="ghost" id="installLater">Не сейчас</button>
+      </div>
+    </div>
+  </aside>
 
   <script src="vendor/exceljs.min.js"></script>
   <script>
@@ -82,5 +104,6 @@
   <script src="core.js"></script>
   <script src="export.js"></script>
   <script src="app.js"></script>
+  <script src="install.js"></script>
 </body>
 </html>
